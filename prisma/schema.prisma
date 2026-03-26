@@ -1,7 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// This is your Prisma schema file
+// https://pris.ly/d/prisma-schema
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +8,158 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email       String   @unique
+  fullName    String   @map("full_name")
+  university  String
+  avatarUrl   String?  @map("avatar_url")
+  bio         String?
+  ratingAvg   Decimal  @default(0) @map("rating_avg") @db.Decimal(2, 1)
+  ratingCount Int      @default(0) @map("rating_count")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  gigPostsCreated    GigPost[]        @relation("GigPoster")
+  gigApplications    GigApplication[] @relation("Applicant")
+  acceptedGigs       GigPost[]        @relation("AcceptedApplicant")
+  ratingsGiven       Rating[]         @relation("Rater")
+  ratingsReceived    Rating[]         @relation("Ratee")
+  threadsAsA         Thread[]         @relation("ParticipantA")
+  threadsAsB         Thread[]         @relation("ParticipantB")
+  messagesSent       Message[]        @relation("Sender")
+  marketplaceListings MarketplaceListing[]
+  reportsSubmitted   Report[]         @relation("Reporter")
+  reportsReceived    Report[]         @relation("ReportedUser")
+
+  @@map("users")
+}
+
+model GigPost {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  posterId            String    @map("poster_id") @db.Uuid
+  title               String
+  description         String
+  category            String
+  payAmount           Decimal   @map("pay_amount") @db.Decimal(8, 2)
+  location            String?
+  deadline            DateTime? @db.Timestamptz()
+  status              String    @default("open")
+  acceptedApplicantId String?   @map("accepted_applicant_id") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  poster            User             @relation("GigPoster", fields: [posterId], references: [id], onDelete: Cascade)
+  acceptedApplicant User?            @relation("AcceptedApplicant", fields: [acceptedApplicantId], references: [id])
+  applications      GigApplication[]
+  ratings           Rating[]
+  threads           Thread[]
+  reports           Report[]
+
+  @@map("gig_posts")
+}
+
+model GigApplication {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gigId       String   @map("gig_id") @db.Uuid
+  applicantId String   @map("applicant_id") @db.Uuid
+  message     String
+  status      String   @default("pending")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  gig       GigPost @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  applicant User    @relation("Applicant", fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([gigId, applicantId])
+  @@map("gig_applications")
+}
+
+model MarketplaceListing {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sellerId    String   @map("seller_id") @db.Uuid
+  title       String
+  description String
+  price       Decimal  @db.Decimal(8, 2)
+  condition   String
+  category    String
+  images      String[] @default([])
+  status      String   @default("available")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  seller  User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  threads Thread[]
+  ratings Rating[]
+  reports Report[]
+
+  @@map("marketplace_listings")
+}
+
+model Thread {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  participantAId String   @map("participant_a_id") @db.Uuid
+  participantBId String   @map("participant_b_id") @db.Uuid
+  listingId      String?  @map("listing_id") @db.Uuid
+  gigId          String?  @map("gig_id") @db.Uuid
+  lastMessageAt  DateTime @default(now()) @map("last_message_at") @db.Timestamptz()
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  participantA User                @relation("ParticipantA", fields: [participantAId], references: [id])
+  participantB User                @relation("ParticipantB", fields: [participantBId], references: [id])
+  listing      MarketplaceListing? @relation(fields: [listingId], references: [id])
+  gig          GigPost?            @relation(fields: [gigId], references: [id])
+  messages     Message[]
+
+  @@map("threads")
+}
+
+model Message {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  threadId  String   @map("thread_id") @db.Uuid
+  senderId  String   @map("sender_id") @db.Uuid
+  body      String
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender User   @relation("Sender", fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+model Rating {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  raterId   String   @map("rater_id") @db.Uuid
+  rateeId   String   @map("ratee_id") @db.Uuid
+  gigId     String?  @map("gig_id") @db.Uuid
+  listingId String?  @map("listing_id") @db.Uuid
+  stars     Int
+  review    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  rater   User                @relation("Rater", fields: [raterId], references: [id])
+  ratee   User                @relation("Ratee", fields: [rateeId], references: [id])
+  gig     GigPost?            @relation(fields: [gigId], references: [id])
+  listing MarketplaceListing? @relation(fields: [listingId], references: [id])
+
+  @@map("ratings")
+}
+
+model Report {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterId     String   @map("reporter_id") @db.Uuid
+  reportedUserId String?  @map("reported_user_id") @db.Uuid
+  listingId      String?  @map("listing_id") @db.Uuid
+  gigId          String?  @map("gig_id") @db.Uuid
+  reason         String
+  details        String?
+  reviewed       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  reporter     User                @relation("Reporter", fields: [reporterId], references: [id])
+  reportedUser User?               @relation("ReportedUser", fields: [reportedUserId], references: [id])
+  listing      MarketplaceListing? @relation(fields: [listingId], references: [id])
+  gig          GigPost?            @relation(fields: [gigId], references: [id])
+
+  @@map("reports")
 }
